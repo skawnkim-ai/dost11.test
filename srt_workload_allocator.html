@@ -1,0 +1,305 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRT 작업량 분배기</title>
+  <style>
+    :root {
+      --primary: #4f46e5; --primary-light: #818cf8; --primary-dark: #3730a3;
+      --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0;
+      --text: #1e293b; --text-muted: #64748b; --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 2rem 1rem; }
+    header { text-align: center; margin-bottom: 2.5rem; }
+    header h1 { font-size: 2rem; font-weight: 700; color: var(--primary-dark); letter-spacing: -0.5px; }
+    header p { margin-top: 0.5rem; color: var(--text-muted); font-size: 0.95rem; }
+    .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.75rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .card h2 { font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 1.25rem; }
+    .upload-zone { border: 2px dashed var(--primary-light); border-radius: var(--radius); padding: 2.5rem; text-align: center; cursor: pointer; transition: background 0.2s, border-color 0.2s; position: relative; }
+    .upload-zone:hover, .upload-zone.drag-over { background: #eef2ff; border-color: var(--primary); }
+    .upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+    .upload-zone p { color: var(--text-muted); font-size: 0.9rem; }
+    .file-name { margin-top: 0.75rem; font-weight: 600; color: var(--primary); font-size: 0.95rem; }
+    .input-row { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; }
+    .input-group { display: flex; flex-direction: column; gap: 0.4rem; flex: 1; min-width: 160px; }
+    .input-group label { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); }
+    .input-group input { padding: 0.65rem 0.9rem; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; color: var(--text); outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+    .input-group input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.15); }
+    .mode-toggle { display: flex; gap: 0.5rem; background: #f1f5f9; border-radius: 8px; padding: 4px; align-self: flex-end; }
+    .mode-btn { padding: 0.45rem 1rem; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; background: transparent; color: var(--text-muted); transition: background 0.2s, color 0.2s; }
+    .mode-btn.active { background: var(--primary); color: #fff; }
+    .btn { padding: 0.7rem 1.6rem; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: background 0.2s, transform 0.1s; white-space: nowrap; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:disabled { background: #a5b4fc; cursor: not-allowed; }
+    .btn-secondary { background: #f1f5f9; color: var(--text); }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; }
+    .stat-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.25rem; text-align: center; }
+    .stat-box .value { font-size: 1.45rem; font-weight: 700; color: var(--primary); }
+    .stat-box .label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; }
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    thead tr { background: #f1f5f9; }
+    th { padding: 0.75rem 1rem; text-align: left; font-weight: 700; color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); }
+    td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    .worker-badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: #fff; }
+    .time-range { font-family: 'Courier New', monospace; font-size: 0.82rem; color: var(--text-muted); }
+    .progress-bar-wrap { background: #e2e8f0; border-radius: 999px; height: 6px; margin-top: 0.35rem; overflow: hidden; min-width: 80px; }
+    .progress-bar { height: 100%; border-radius: 999px; transition: width 0.5s ease; }
+    .export-row { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: flex-end; margin-top: 1.25rem; }
+    .mode-label { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 4px; background: #eef2ff; color: var(--primary); margin-left: 0.5rem; vertical-align: middle; }
+    .hidden { display: none; }
+    @media (max-width: 640px) {
+      header h1 { font-size: 1.5rem; }
+      .input-row { flex-direction: column; }
+      .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🎬 SRT 작업량 분배기</h1>
+  <p>SRT 자막 파일을 업로드하고 작업자 수를 입력하면 자동으로 작업량을 균등 분배합니다.</p>
+</header>
+<div class="container">
+  <div class="card">
+    <h2>① 파일 업로드</h2>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".srt" />
+      <div class="upload-icon">📂</div>
+      <p>SRT 파일을 여기에 드래그하거나 클릭하여 선택하세요</p>
+      <div class="file-name hidden" id="fileName"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>② 분배 설정</h2>
+    <div class="input-row">
+      <div class="input-group">
+        <label for="workerCount">작업자 수</label>
+        <input type="number" id="workerCount" min="1" max="100" value="3" />
+      </div>
+      <div class="input-group">
+        <label for="workerPrefix">작업자 이름 접두사</label>
+        <input type="text" id="workerPrefix" value="작업자" placeholder="예: 작업자" />
+      </div>
+      <div class="input-group" style="min-width:auto;flex:0">
+        <label>분배 기준</label>
+        <div class="mode-toggle">
+          <button class="mode-btn" id="modeCount">자막 수</button>
+          <button class="mode-btn active" id="modeDuration">재생 시간</button>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="allocateBtn" disabled>분배 실행</button>
+    </div>
+  </div>
+  <div class="card hidden" id="statsCard">
+    <h2>③ 파일 요약</h2>
+    <div class="stats-grid" id="statsGrid"></div>
+  </div>
+  <div class="card hidden" id="resultCard">
+    <h2>④ 작업 분배 결과 <span class="mode-label" id="modeLabel">재생 시간 기준</span></h2>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>작업자</th><th>자막 번호 범위</th><th>시작 타임코드</th>
+            <th>종료 타임코드</th><th>자막 수</th><th>재생 시간</th><th>비율</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+    </div>
+    <div class="export-row">
+      <button class="btn btn-secondary" id="copyBtn">📋 클립보드 복사</button>
+      <button class="btn btn-primary" id="exportBtn">⬇️ CSV 내보내기</button>
+    </div>
+  </div>
+</div>
+<script>
+  let parsedSubtitles = [];
+  let allocationResult = [];
+  let allocMode = 'duration';
+
+  const COLORS = ['#4f46e5','#0891b2','#059669','#d97706','#dc2626','#7c3aed','#db2777','#0284c7','#16a34a','#ca8a04','#9333ea','#e11d48','#0369a1','#15803d','#b45309','#6366f1','#06b6d4','#10b981','#f59e0b','#f43f5e'];
+  const getColor = i => COLORS[i % COLORS.length];
+
+  document.getElementById('modeCount').addEventListener('click', () => setMode('count'));
+  document.getElementById('modeDuration').addEventListener('click', () => setMode('duration'));
+  function setMode(mode) {
+    allocMode = mode;
+    document.getElementById('modeCount').classList.toggle('active', mode === 'count');
+    document.getElementById('modeDuration').classList.toggle('active', mode === 'duration');
+  }
+
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput  = document.getElementById('fileInput');
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  function handleFile(file) {
+    if (!file.name.toLowerCase().endsWith('.srt')) { alert('SRT 파일(.srt)만 업로드할 수 있습니다.'); return; }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        parsedSubtitles = parseSRT(e.target.result);
+        if (parsedSubtitles.length === 0) throw new Error('자막 항목을 찾을 수 없습니다.');
+        const totalMs = parsedSubtitles.reduce((s, x) => s + x.durationMs, 0);
+        const el = document.getElementById('fileName');
+        el.textContent = '✅ ' + file.name + '  —  ' + parsedSubtitles.length.toLocaleString() + '개 자막 / 총 재생 ' + msToHMS(totalMs);
+        el.classList.remove('hidden');
+        document.getElementById('allocateBtn').disabled = false;
+        hideResults();
+      } catch (err) { alert('파일 파싱 오류: ' + err.message); }
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  function tcToMs(tc) {
+    const m = tc.match(/(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})/);
+    if (!m) return 0;
+    return parseInt(m[1],10)*3600000 + parseInt(m[2],10)*60000 + parseInt(m[3],10)*1000 + parseInt(m[4],10);
+  }
+
+  function msToHMS(ms) {
+    const s = Math.floor(ms/1000), h = Math.floor(s/3600), min = Math.floor((s%3600)/60), sec = s%60;
+    return [h,min,sec].map(v => String(v).padStart(2,'0')).join(':');
+  }
+
+  function parseSRT(text) {
+    const blocks = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').trim().split(/\n\s*\n/);
+    const result = [];
+    for (const block of blocks) {
+      const lines = block.trim().split('\n');
+      if (lines.length < 2) continue;
+      const index = parseInt(lines[0].trim(), 10);
+      if (isNaN(index)) continue;
+      const tm = lines[1].trim().match(/(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})/);
+      if (!tm) continue;
+      const startMs = tcToMs(tm[1]), endMs = tcToMs(tm[2]);
+      result.push({ index, startTime: tm[1].replace('.',','), endTime: tm[2].replace('.',','), startMs, endMs, durationMs: Math.max(0, endMs - startMs), text: lines.slice(2).join('\n').trim() });
+    }
+    return result;
+  }
+
+  document.getElementById('allocateBtn').addEventListener('click', () => {
+    const workerCount  = parseInt(document.getElementById('workerCount').value, 10);
+    const workerPrefix = document.getElementById('workerPrefix').value.trim() || '작업자';
+    if (isNaN(workerCount) || workerCount < 1) { alert('작업자 수를 1 이상으로 입력해주세요.'); return; }
+    if (parsedSubtitles.length === 0) { alert('SRT 파일을 먼저 업로드해주세요.'); return; }
+    allocationResult = allocMode === 'duration'
+      ? allocateByDuration(parsedSubtitles, workerCount, workerPrefix)
+      : allocateByCount(parsedSubtitles, workerCount, workerPrefix);
+    document.getElementById('modeLabel').textContent = allocMode === 'duration' ? '재생 시간 기준' : '자막 수 기준';
+    renderStats(parsedSubtitles, workerCount);
+    renderResult(allocationResult);
+  });
+
+  function allocateByDuration(subtitles, workerCount, prefix) {
+    const totalMs = subtitles.reduce((s, x) => s + x.durationMs, 0);
+    const targetMs = totalMs / workerCount;
+    const result = [];
+    let cursor = 0;
+    for (let i = 0; i < workerCount; i++) {
+      if (cursor >= subtitles.length) break;
+      if (i === workerCount - 1) { result.push(makeRow(subtitles.slice(cursor), i, prefix, totalMs)); break; }
+      let accumulated = 0, cutAt = cursor;
+      for (let j = cursor; j < subtitles.length; j++) {
+        accumulated += subtitles[j].durationMs;
+        cutAt = j;
+        if (accumulated >= targetMs) break;
+      }
+      if (cutAt > cursor) {
+        const overMs = accumulated, underMs = accumulated - subtitles[cutAt].durationMs;
+        if (Math.abs(underMs - targetMs) < Math.abs(overMs - targetMs)) cutAt -= 1;
+      }
+      result.push(makeRow(subtitles.slice(cursor, cutAt + 1), i, prefix, totalMs));
+      cursor = cutAt + 1;
+    }
+    return result;
+  }
+
+  function allocateByCount(subtitles, workerCount, prefix) {
+    const total = subtitles.length;
+    const totalMs = subtitles.reduce((s, x) => s + x.durationMs, 0);
+    const base = Math.floor(total / workerCount), remainder = total % workerCount;
+    const result = [];
+    let cursor = 0;
+    for (let i = 0; i < workerCount; i++) {
+      const count = base + (i < remainder ? 1 : 0);
+      if (count === 0) break;
+      result.push(makeRow(subtitles.slice(cursor, cursor + count), i, prefix, totalMs));
+      cursor += count;
+    }
+    return result;
+  }
+
+  function makeRow(chunk, i, prefix, totalMs) {
+    const chunkMs = chunk.reduce((s, x) => s + x.durationMs, 0);
+    return { worker: prefix + ' ' + (i+1), startIdx: chunk[0].index, endIdx: chunk[chunk.length-1].index, startTime: chunk[0].startTime, endTime: chunk[chunk.length-1].endTime, count: chunk.length, durationMs: chunkMs, durationHMS: msToHMS(chunkMs), ratio: ((chunkMs / totalMs) * 100).toFixed(1), color: getColor(i) };
+  }
+
+  function renderStats(subtitles, workerCount) {
+    const total = subtitles.length;
+    const totalMs = subtitles.reduce((s, x) => s + x.durationMs, 0);
+    document.getElementById('statsGrid').innerHTML =
+      '<div class="stat-box"><div class="value">' + total.toLocaleString() + '</div><div class="label">총 자막 수</div></div>' +
+      '<div class="stat-box"><div class="value">' + workerCount + '</div><div class="label">작업자 수</div></div>' +
+      '<div class="stat-box"><div class="value" style="font-size:1.1rem">' + msToHMS(totalMs) + '</div><div class="label">총 재생 시간</div></div>' +
+      '<div class="stat-box"><div class="value" style="font-size:1.1rem">' + msToHMS(Math.round(totalMs/workerCount)) + '</div><div class="label">1인당 재생 시간</div></div>' +
+      '<div class="stat-box"><div class="value">' + Math.ceil(total/workerCount) + '</div><div class="label">1인당 자막 수 (참고)</div></div>';
+    document.getElementById('statsCard').classList.remove('hidden');
+  }
+
+  function renderResult(result) {
+    const tbody = document.getElementById('resultBody');
+    tbody.innerHTML = '';
+    result.forEach(row => {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td><span class="worker-badge" style="background:' + row.color + '">' + row.worker + '</span></td>' +
+        '<td style="font-weight:600">' + row.startIdx + ' ~ ' + row.endIdx + '</td>' +
+        '<td class="time-range">' + row.startTime + '</td>' +
+        '<td class="time-range">' + row.endTime + '</td>' +
+        '<td style="font-weight:600">' + row.count.toLocaleString() + '개</td>' +
+        '<td style="font-weight:600;font-family:\'Courier New\',monospace">' + row.durationHMS + '</td>' +
+        '<td><span style="font-weight:600">' + row.ratio + '%</span><div class="progress-bar-wrap"><div class="progress-bar" style="width:' + row.ratio + '%;background:' + row.color + '"></div></div></td>';
+      tbody.appendChild(tr);
+    });
+    document.getElementById('resultCard').classList.remove('hidden');
+  }
+
+  function hideResults() {
+    document.getElementById('statsCard').classList.add('hidden');
+    document.getElementById('resultCard').classList.add('hidden');
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    if (!allocationResult.length) return;
+    const header = '작업자,자막 시작 번호,자막 종료 번호,시작 타임코드,종료 타임코드,자막 수,재생 시간,비율(%)';
+    const rows = allocationResult.map(r => r.worker+','+r.startIdx+','+r.endIdx+','+r.startTime+','+r.endTime+','+r.count+','+r.durationHMS+','+r.ratio);
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'srt_allocation.csv' });
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('copyBtn').addEventListener('click', () => {
+    if (!allocationResult.length) return;
+    const text = allocationResult.map(r => r.worker + ': 자막 ' + r.startIdx + '~' + r.endIdx + '  (' + r.startTime + ' → ' + r.endTime + ')  ' + r.count + '개 / ' + r.durationHMS + ' (' + r.ratio + '%)').join('\n');
+    navigator.clipboard.writeText(text).then(() => alert('클립보드에 복사되었습니다.')).catch(() => alert('복사 실패 — 브라우저 권한을 확인해주세요.'));
+  });
+</script>
+</body>
+</html>
